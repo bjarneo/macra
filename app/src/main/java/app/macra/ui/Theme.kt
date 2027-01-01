@@ -28,6 +28,8 @@ data class Tokens(
     val w: Color,
     val acc: Color,
     val onAcc: Color,
+    /** Progress, trends, and logged days. Never an action. */
+    val ring: Color,
 )
 
 fun tokens(dark: Boolean): Tokens {
@@ -39,7 +41,7 @@ fun tokens(dark: Boolean): Tokens {
             bg = Color(0xFF0C0C0D), surface = Color(0xFF18181A), surface2 = Color(0xFF242427), bar = Color(0xFF3A3A3E),
             ink = Color(0xFFF5F5F2), muted = Color(0xFF9B9B97), line = Color.White.copy(alpha = 0.08f),
             p = Color(0xFF88AFFF), c = Color(0xFF6ED889), f = Color(0xFFF3BD5C), w = Color(0xFF59C8E8),
-            acc = acc, onAcc = onAcc,
+            acc = acc, onAcc = onAcc, ring = Color(0xFFFF7A1A),
         )
     } else {
         Tokens(
@@ -47,7 +49,7 @@ fun tokens(dark: Boolean): Tokens {
             bg = Color(0xFFF3F3F0), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFEAEAE6), bar = Color(0xFFD2D2CD),
             ink = Color(0xFF0E0E0F), muted = Color(0xFF62625F), line = Color.Black.copy(alpha = 0.09f),
             p = Color(0xFF3F69D3), c = Color(0xFF25984D), f = Color(0xFFD98B09), w = Color(0xFF008DBE),
-            acc = acc, onAcc = onAcc,
+            acc = acc, onAcc = onAcc, ring = Color(0xFFD85A00),
         )
     }
 }

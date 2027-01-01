@@ -54,11 +54,12 @@ fun SearchScreen(d: Data, u: Ui, vm: MacraViewModel) {
         kb?.show()
     }
     val q = u.query.trim().lowercase()
-    val recent = remember(d.days, u.today) { vm.recent(d, u.today) }
+    val recent = remember(d.days, u.today, u.searchMeal) { vm.recent(d, u.today, u.searchMeal) }
+    val amounts = remember(recent) { recent.associate { it.food.id to it.g } }
     val local: List<Food>
     val label: String
     if (q.isEmpty()) {
-        local = recent.ifEmpty { FOODS }
+        local = recent.map { it.food }.take(20).ifEmpty { FOODS }
         label = if (recent.isEmpty()) "Common foods" else "Recent"
     } else {
         val words = q.split(Regex("\\s+"))
@@ -74,7 +75,7 @@ fun SearchScreen(d: Data, u: Ui, vm: MacraViewModel) {
         Row(Modifier.padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             IconBtn("arrow_back", vm::goBack, desc = "Back")
             Row(
-                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp)).background(T.surface).padding(start = 16.dp, end = 6.dp),
+                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp)).background(T.surface).padding(start = 16.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -95,7 +96,7 @@ fun SearchScreen(d: Data, u: Ui, vm: MacraViewModel) {
                         }
                     },
                 )
-                if (u.query.isNotEmpty()) IconBtn("close", { vm.setQuery(""); runCatching { focus.requestFocus() } }, size = 40, fg = T.muted, iconSize = 20, desc = "Clear")
+                if (u.query.isNotEmpty()) IconBtn("close", { vm.setQuery(""); runCatching { focus.requestFocus() } }, fg = T.muted, iconSize = 20, desc = "Clear")
             }
             IconBtn("barcode_scanner", vm::openScan, size = 52, bg = T.surface, desc = "Scan barcode")
         }
@@ -105,12 +106,13 @@ fun SearchScreen(d: Data, u: Ui, vm: MacraViewModel) {
         ) {
             Meal.entries.forEach { m -> Chip(m.label, u.searchMeal == m, { vm.setSearchMeal(m) }) }
         }
+        if (u.day != u.today) Txt("You add food to ${dateSub(u.day)}.", 14f, 500, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Label(label)
             Label("kcal")
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(local, key = { "l:" + it.id }) { f -> ResultRow(f, null, vm) }
+            items(local, key = { "l:" + it.id }) { f -> ResultRow(f, amounts[f.id] ?: f.def, null, vm) }
             if (showOnline) {
                 item(key = "online") {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,13 +124,13 @@ fun SearchScreen(d: Data, u: Ui, vm: MacraViewModel) {
                     item(key = "failed") {
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Txt("Open Food Facts did not respond.", 14f, color = T.muted, modifier = Modifier.weight(1f))
-                            OutlineBtn("Retry", null, vm::submitQuery, height = 36)
+                            OutlineBtn("Retry", null, vm::submitQuery, height = 48)
                         }
                     }
                 } else if (!u.online.loading && online.isEmpty() && local.isNotEmpty()) {
                     item(key = "none") { Txt("No other matches online.", 14f, color = T.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
                 }
-                items(online, key = { "o:" + it.id }) { f -> ResultRow(f, f.src.removePrefix("Open Food Facts").removePrefix(" · ").ifBlank { null }, vm) }
+                items(online, key = { "o:" + it.id }) { f -> ResultRow(f, amounts[f.id] ?: f.def, f.src.removePrefix("Open Food Facts").removePrefix(" · ").ifBlank { null }, vm) }
             }
             if (noResults) {
                 item(key = "empty") {
@@ -151,20 +153,20 @@ fun SearchScreen(d: Data, u: Ui, vm: MacraViewModel) {
 }
 
 @Composable
-private fun ResultRow(f: Food, brand: String?, vm: MacraViewModel) {
+private fun ResultRow(f: Food, g: Int, brand: String?, vm: MacraViewModel) {
     val T = LocalT.current
-    val n = f.per(f.def.toDouble())
+    val n = f.per(g.toDouble())
     Row(
-        Modifier.fillMaxWidth().clickable { vm.openFood(f) }.padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().clickable { vm.openFood(f, g) }.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(f.name, 16f, 600, maxLines = 1, ellipsis = true)
-            val macros = "${f.def} g · P ${fmt(n.p)} · C ${fmt(n.c)} · F ${fmt(n.fat)}"
+            val macros = "$g g · P ${fmt(n.p)} · C ${fmt(n.c)} · F ${fmt(n.fat)}"
             Txt(if (brand != null) "$brand · $macros" else macros, 13f, color = T.muted, tnum = true, maxLines = 1, ellipsis = true)
         }
         Txt(fmt(n.kcal), 16f, 750, tnum = true)
-        IconBtn("add", { vm.quickAdd(f) }, size = 40, bg = T.surface, iconSize = 22, desc = "Add ${f.name}")
+        IconBtn("add", { vm.quickAdd(f, g) }, bg = T.surface, iconSize = 22, desc = "Add ${f.name}")
     }
 }

@@ -7,6 +7,7 @@ Product page: https://bjarneo.github.io/macra/
 ## Features
 
 - A diary with the kcal and macros left for the day, four meals, water, and other nutrients.
+- Recent foods for each meal, with your last amount, and one button to add the same meal as yesterday.
 - Food search in 21 built-in foods and in Open Food Facts.
 - Barcode scan with the camera.
 - A weight log with a 7-day average, and the kcal and macro averages for the last week.

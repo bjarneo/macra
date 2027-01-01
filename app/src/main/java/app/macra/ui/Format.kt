@@ -23,6 +23,9 @@ fun r1(n: Double): String {
     return if (v == Math.floor(v)) v.toLong().toString() else String.format(L, "%.1f", v)
 }
 
+/** Two decimals at most, without trailing zeros. */
+fun r2(n: Double): String = String.format(L, "%.2f", n).trimEnd('0').trimEnd('.')
+
 fun kg1(n: Double): String = String.format(L, "%.1f", n)
 
 fun signed1(n: Double): String = (if (n < -0.04) "−" else "+") + kg1(abs(n))
@@ -34,8 +37,6 @@ fun date(day: Long): LocalDate = LocalDate.ofEpochDay(day)
 fun dow(d: LocalDate): String = d.dayOfWeek.getDisplayName(TextStyle.SHORT, L)
 
 fun dowFull(d: LocalDate): String = d.dayOfWeek.getDisplayName(TextStyle.FULL, L)
-
-fun dowLetter(d: LocalDate): String = dow(d).take(1)
 
 fun mon(d: LocalDate): String = d.month.getDisplayName(TextStyle.SHORT, L)
 

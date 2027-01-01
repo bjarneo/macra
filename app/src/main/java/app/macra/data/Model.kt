@@ -1,6 +1,7 @@
 package app.macra.data
 
 import kotlinx.serialization.Serializable
+import java.time.LocalTime
 
 @Serializable
 enum class Meal(val label: String) {
@@ -8,6 +9,26 @@ enum class Meal(val label: String) {
     Lunch("Lunch"),
     Dinner("Dinner"),
     Snacks("Snacks"),
+}
+
+/** The meal that the user most likely logs at this time of day. */
+fun mealAt(t: LocalTime): Meal {
+    val m = t.hour * 60 + t.minute
+    return when {
+        m < 10 * 60 + 30 -> Meal.Breakfast
+        m < 14 * 60 + 30 -> Meal.Lunch
+        m < 17 * 60 -> Meal.Snacks
+        m < 21 * 60 + 30 -> Meal.Dinner
+        else -> Meal.Snacks
+    }
+}
+
+/** True when the usual time for this meal has started. */
+fun Meal.isDue(t: LocalTime): Boolean = t.hour * 60 + t.minute >= when (this) {
+    Meal.Breakfast -> 0
+    Meal.Lunch -> 10 * 60 + 30
+    Meal.Snacks -> 14 * 60 + 30
+    Meal.Dinner -> 17 * 60
 }
 
 @Serializable
@@ -72,6 +93,8 @@ data class Settings(
     val remWater: Boolean = false,
     val remWeigh: Boolean = false,
     val healthConnect: Boolean = false,
+    /** The user accepted the default targets. */
+    val keepTargets: Boolean = false,
 )
 
 typealias DayLog = Map<Meal, List<Entry>>
@@ -96,6 +119,11 @@ data class Data(
     fun total(list: List<Entry>): Nutr = list.fold(Nutr()) { a, e -> a + food(e.food).per(e.g.toDouble()) }
 
     fun dayTotal(day: Long): Nutr = total(dayEntries(day))
+
+    /** The latest day in the week before [day] that has entries in [meal]. */
+    fun lastMeal(day: Long, meal: Meal): Pair<Long, List<Entry>>? = (1L..7L).firstNotNullOfOrNull { back ->
+        days[day - back]?.get(meal)?.takeIf { it.isNotEmpty() }?.let { (day - back) to it }
+    }
 
     fun weightOn(day: Long): Double? = weights.firstOrNull { it.day == day }?.kg
 

@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-
 package app.macra.ui
 
 import androidx.compose.foundation.background
@@ -8,29 +6,21 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.macra.FoodDraft
@@ -43,7 +33,6 @@ import app.macra.data.per
 @Composable
 fun FoodScreen(fd: FoodDraft, d: Data, u: Ui, vm: MacraViewModel) {
     val T = LocalT.current
-    val kb = LocalSoftwareKeyboardController.current
     val f = fd.food
     val gN = fd.g.toIntOrNull() ?: 0
     val n = f.per(gN.toDouble())
@@ -51,7 +40,7 @@ fun FoodScreen(fd: FoodDraft, d: Data, u: Ui, vm: MacraViewModel) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             IconBtn("close", vm::goBack, desc = "Close")
-            Txt(if (fd.edit) "Edit entry" else "Add food", 16f, 650, modifier = Modifier.weight(1f))
+            Txt((if (fd.edit) "Edit entry" else "Add food") + if (u.day != u.today) " · ${dateSub(u.day)}" else "", 16f, 650, modifier = Modifier.weight(1f))
             if (fd.edit) IconBtn("delete", vm::removeFd, desc = "Remove entry")
         }
         Column(
@@ -59,8 +48,8 @@ fun FoodScreen(fd: FoodDraft, d: Data, u: Ui, vm: MacraViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label(f.src)
                 Txt(f.name, 28f, 800, ls = -0.035f, lh = 1.1f)
+                Txt(if (f.src == "Generic") "Generic food" else f.src, 13f, color = T.muted)
             }
             Card(pad = PaddingValues(18.dp)) {
                 Label("Amount")
@@ -68,25 +57,23 @@ fun FoodScreen(fd: FoodDraft, d: Data, u: Ui, vm: MacraViewModel) {
                     StepBtn("remove", { vm.stepFd(-5) }, size = 56, radius = 18, iconSize = 26, desc = "Less")
                     Column(Modifier.weight(1f)) {
                         Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-                            BasicTextField(
-                                value = fd.g,
-                                onValueChange = vm::setFdG,
-                                singleLine = true,
-                                textStyle = textStyle(48f, 800, T.ink, ls = -0.045f, tnum = true, align = TextAlign.End),
-                                cursorBrush = SolidColor(T.ink),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = { kb?.hide() }),
-                                modifier = Modifier.width(130.dp).alignByBaseline(),
-                            )
+                            NumField(fd.g, vm::setFdG, textStyle(48f, 800, T.ink, ls = -0.035f, tnum = true), "Amount in grams", Modifier.alignByBaseline(), max = 4)
                             Txt("g", 20f, 700, T.muted, Modifier.alignByBaseline())
                         }
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(T.ink))
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(T.bar))
                     }
                     StepBtn("add", { vm.stepFd(5) }, size = 56, radius = 18, iconSize = 26, desc = "More")
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf("100 g" to 100) + f.serv.map { "${it.label} · ${it.g} g" to it.g }).distinctBy { it.second }.forEach { (label, grams) ->
-                        Chip(label, gN == grams, { vm.setFdG(grams.toString()) }, 600)
+                f.serv.forEach { sv ->
+                    Divider()
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Txt(sv.label, 15f, 600, maxLines = 1, ellipsis = true)
+                            Txt("${sv.g} g", 13f, color = T.muted, tnum = true)
+                        }
+                        StepBtn("remove", { vm.stepServing(sv.g, false) }, desc = "Fewer: ${sv.label}")
+                        Txt("× ${r1(gN / sv.g.toDouble())}", 16f, 750, modifier = Modifier.widthIn(min = 52.dp), tnum = true, align = TextAlign.Center, maxLines = 1)
+                        StepBtn("add", { vm.stepServing(sv.g, true) }, desc = "More: ${sv.label}")
                     }
                 }
             }

@@ -30,23 +30,25 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
@@ -58,23 +60,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -87,8 +94,8 @@ import app.macra.MacraViewModel
 import app.macra.Screen
 import app.macra.Tab
 import app.macra.health.Health
-import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 private fun scheme(T: Tokens) = if (T.dark) {
     darkColorScheme(
@@ -216,13 +223,21 @@ fun MacraApp(vm: MacraViewModel) {
 
     var pickDate by remember { mutableStateOf(false) }
 
+    // A field ends its edit when the keyboard closes.
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val imeOpen by remember(density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    LaunchedEffect(imeOpen) { if (!imeOpen) focusManager.clearFocus() }
+    LaunchedEffect(u.top) { focusManager.clearFocus() }
+
     BackHandler(enabled = u.stack.isNotEmpty()) { vm.goBack() }
     BackHandler(enabled = u.stack.isEmpty() && u.tab != Tab.Diary) { vm.setTab(Tab.Diary) }
 
     MaterialTheme(colorScheme = scheme(T)) {
         CompositionLocalProvider(LocalT provides T, LocalContentColor provides T.ink) {
             Box(Modifier.fillMaxSize().background(T.bg)) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().then(if (u.stack.isEmpty()) Modifier.imePadding() else Modifier)) {
                     Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
                         when (u.tab) {
                             Tab.Diary -> DiaryScreen(d, u, vm) { pickDate = true }
@@ -230,7 +245,7 @@ fun MacraApp(vm: MacraViewModel) {
                             Tab.Settings -> SettingsScreen(d, vm, onToggle, onExport)
                         }
                     }
-                    TabBar(u.tab, vm::setTab)
+                    if (!imeOpen || u.stack.isNotEmpty()) TabBar(u.tab, vm::setTab)
                 }
 
                 Overlay(Screen.Search in u.stack, Slide.Right) {
@@ -248,7 +263,7 @@ fun MacraApp(vm: MacraViewModel) {
                     WeightSheet(d, u, vm)
                 }
 
-                SnackHost(u.snack, vm)
+                SnackHost(u.snack, aboveTabs = u.stack.isEmpty() && !imeOpen, vm)
             }
 
             if (pickDate) {
@@ -283,7 +298,7 @@ fun MacraApp(vm: MacraViewModel) {
                             containerColor = T.surface,
                             selectedDayContainerColor = T.ink,
                             selectedDayContentColor = T.bg,
-                            todayDateBorderColor = T.acc,
+                            todayDateBorderColor = T.ring,
                             todayContentColor = T.ink,
                             dayContentColor = T.ink,
                             weekdayContentColor = T.muted,
@@ -353,19 +368,33 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun WeightSheet(d: app.macra.data.Data, u: app.macra.Ui, vm: MacraViewModel) {
     val T = LocalT.current
+    var text by remember { mutableStateOf(kg1(u.wDraft)) }
+    val typed = text.toDoubleOrNull()
+    val valid = typed != null && typed in 20.0..400.0
+    fun step(by: Double) {
+        vm.stepWeight(by)
+        text = kg1(vm.ui.value.wDraft)
+    }
     Sheet(vm::goBack) {
         Label("Log weight for today")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
-            StepBtn("remove", { vm.stepWeight(-0.1) }, size = 56, radius = 18, iconSize = 26, desc = "Lower")
+            StepBtn("remove", { step(-0.1) }, size = 56, radius = 18, iconSize = 26, desc = "Lower")
             Row(Modifier.widthIn(min = 170.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-                Txt(kg1(u.wDraft), 64f, 800, modifier = Modifier.alignByBaseline(), ls = -0.05f, tnum = true, maxLines = 1)
+                NumField(
+                    text,
+                    { t ->
+                        text = t
+                        t.toDoubleOrNull()?.takeIf { it in 20.0..400.0 }?.let(vm::setWeightDraft)
+                    },
+                    textStyle(64f, 800, T.ink, ls = -0.035f, tnum = true), "Weight in kilograms", Modifier.alignByBaseline(), decimal = true,
+                )
                 Txt("kg", 20f, 700, T.muted, Modifier.alignByBaseline())
             }
-            StepBtn("add", { vm.stepWeight(0.1) }, size = 56, radius = 18, iconSize = 26, desc = "Raise")
+            StepBtn("add", { step(0.1) }, size = 56, radius = 18, iconSize = 26, desc = "Raise")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SheetBtn("Cancel", false, vm::goBack)
-            SheetBtn("Save", true, vm::saveWeight)
+            SheetBtn("Save", true, vm::saveWeight, enabled = valid)
         }
     }
 }
@@ -380,7 +409,7 @@ private fun TabBar(tab: Tab, onSelect: (Tab) -> Unit) {
                 val on = t == tab
                 val pill by animateColorAsState(if (on) T.ink else Color.Transparent, tween(150), label = "pill")
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(t) },
+                    Modifier.weight(1f).fillMaxHeight().selectable(on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(t) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
@@ -396,11 +425,13 @@ private fun TabBar(tab: Tab, onSelect: (Tab) -> Unit) {
 }
 
 @Composable
-private fun BoxScope.SnackHost(snack: app.macra.Snack?, vm: MacraViewModel) {
+private fun BoxScope.SnackHost(snack: app.macra.Snack?, aboveTabs: Boolean, vm: MacraViewModel) {
     val T = LocalT.current
     AnimatedVisibility(
         visible = snack != null,
-        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+        modifier = Modifier.align(Alignment.BottomCenter)
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))
+            .padding(start = 12.dp, end = 12.dp, bottom = if (aboveTabs) 92.dp else 12.dp),
         enter = slideInVertically(tween(220, easing = EASE)) { it } + fadeIn(tween(220)),
         exit = fadeOut(tween(150)),
     ) {
@@ -409,13 +440,13 @@ private fun BoxScope.SnackHost(snack: app.macra.Snack?, vm: MacraViewModel) {
         val s = last ?: return@AnimatedVisibility
         val shape = RoundedCornerShape(14.dp)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).shadow(12.dp, shape).clip(shape).background(T.ink).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(T.ink).semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Txt(s.msg, 14f, 400, T.bg, Modifier.weight(1f), lh = 1.35f)
             if (s.undo != null) {
-                Box(Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = vm::undo).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = vm::undo).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Txt("Undo", 14f, 800, T.bg)
                 }
             }

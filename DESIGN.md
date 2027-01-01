@@ -120,8 +120,8 @@ components:
     backgroundColor: "transparent"
     textColor: "{colors.ink}"
     rounded: "{rounded.pill}"
-    padding: "0 14px"
-    height: "34px"
+    padding: "0 16px"
+    height: "40px"
   chip-selected:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.ground}"
@@ -152,10 +152,10 @@ Density is calm. Surfaces are flat, corners are soft, and type is tight and heav
 The palette is a dark neutral ground with three jobs for color: act, progress, and macro meaning.
 
 ### Primary
-- **Action Red** `action-red`: The fill of the main action. On the page, this is Download APK and the Download link in the top bar. In the app, this is the accent button, the primary sheet button, and the on state of a toggle. The hover state is `action-red-hover`.
+- **Action Red** `action-red`: The fill of the main action. On the page, this is Download APK and the Download link in the top bar. In the app, this is the add button of the current meal, the accent button, the primary sheet button, and the on state of a toggle. The hover state is `action-red-hover`.
 
 ### Secondary
-- **Ring Orange** `ring-orange`: The color of the app icon ring. On the page, it draws the ring, the focus outline, the text selection, the link underline on hover, and the step numbers in the install list.
+- **Ring Orange** `ring-orange`: The color of the app icon ring. In the app, it draws the kcal meter, the weight trend, the selected day bar, and the dot of a logged day. The light theme uses `#D85A00` for contrast. On the page, it draws the ring, the focus outline, the text selection, the link underline on hover, and the step numbers in the install list.
 
 ### Tertiary
 - **Protein Blue** `protein-blue`: Protein values and the word "protein".
@@ -234,10 +234,10 @@ Buttons are tall, solid, and direct.
 - **Primary:** Action Red fill, near-black text, weight 750. An optional download icon sits before the text.
 - **Hover / Focus:** The fill changes to `action-red-hover` in 0.2s. A press moves the button down 1px. Focus shows a 2px Ring Orange outline with a 3px offset.
 - **Outline:** Transparent fill, Ink text, and a 1px border of Ink at 18% opacity. On hover, the border goes to 45% and the fill to Surface.
-- **App variants:** `AccentBtn` and `OutlineBtn` are pills 40px to 44px high. `SheetBtn` is 52px high with 16px corners.
+- **App variants:** `AccentBtn` and `OutlineBtn` are pills 40px to 48px high. `SheetBtn` is 52px high with 16px corners. `StepBtn` is 48px or 56px. It acts on release, and it repeats while the finger stays down.
 
 ### Chips
-- **Style:** A pill 34px high with a 1px Bar border and Ink text at weight 650.
+- **Style:** A pill 40px high with a 1px Bar border and Ink text at weight 650.
 - **State:** A selected chip fills with Ink and uses Ground text. The app segmented control `Seg` uses the same inversion on a Surface 2 track.
 
 ### Cards / Containers

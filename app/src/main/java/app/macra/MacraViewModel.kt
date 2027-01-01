@@ -2,6 +2,8 @@ package app.macra
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.macra.data.Csv
@@ -9,10 +11,12 @@ import app.macra.data.Data
 import app.macra.data.Entry
 import app.macra.data.FOOD_MAP
 import app.macra.data.Food
+import app.macra.data.Goals
 import app.macra.data.Meal
 import app.macra.data.OpenFoodFacts
 import app.macra.data.Settings
 import app.macra.data.Store
+import app.macra.data.mealAt
 import app.macra.health.Health
 import app.macra.reminders.Reminders
 import kotlinx.coroutines.CancellationException
@@ -27,6 +31,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.ceil
+import kotlin.math.floor
 
 enum class Tab { Diary, Progress, Settings }
 
@@ -48,6 +54,9 @@ sealed interface ScanState {
     data class Missing(val code: String, val noNutrition: Boolean) : ScanState
     data class Failed(val code: String) : ScanState
 }
+
+/** A food and the amount from its last entry. */
+data class Recent(val food: Food, val g: Int)
 
 class Snack(val msg: String, val undo: (() -> Unit)?)
 
@@ -157,27 +166,17 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun shiftWeek(dir: Int) = ui { it.copy(anchor = (it.anchor + 7L * dir).coerceAtMost(it.today)) }
 
+    /** The day strip shows the 7 days that end at the anchor. */
     fun jumpTo(day: Long) = ui { u ->
         val d = minOf(day, u.today)
-        u.copy(day = d, anchor = if (d in (u.anchor - 3)..(u.anchor + 3)) u.anchor else minOf(d + 3, u.today))
+        u.copy(day = d, anchor = if (d in (u.anchor - 6)..u.anchor) u.anchor else minOf(d + 3, u.today))
     }
 
     // Food logging
 
-    private fun mealForNow(): Meal {
-        val m = LocalTime.now().let { it.hour * 60 + it.minute }
-        return when {
-            m < 10 * 60 + 30 -> Meal.Breakfast
-            m < 14 * 60 + 30 -> Meal.Lunch
-            m < 17 * 60 -> Meal.Snacks
-            m < 21 * 60 + 30 -> Meal.Dinner
-            else -> Meal.Snacks
-        }
-    }
-
     fun openSearch(meal: Meal? = null) {
         searchJob?.cancel()
-        ui { it.copy(stack = listOf(Screen.Search), query = "", searchMeal = meal ?: mealForNow(), online = Online()) }
+        ui { it.copy(stack = listOf(Screen.Search), query = "", searchMeal = meal ?: mealAt(LocalTime.now()), online = Online()) }
     }
 
     fun setSearchMeal(m: Meal) = ui { it.copy(searchMeal = m) }
@@ -212,30 +211,54 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Foods logged recently, newest first. */
-    fun recent(d: Data, today: Long): List<Food> {
-        val seen = mutableSetOf<String>()
-        val out = mutableListOf<Food>()
+    /** Foods from the last 14 days, each with its last amount. Foods from [meal] come first, then newest first. */
+    fun recent(d: Data, today: Long, meal: Meal): List<Recent> {
+        val same = LinkedHashMap<String, Int>()
+        val other = LinkedHashMap<String, Int>()
         for (day in today downTo today - 13) {
-            d.dayEntries(day).asReversed().forEach { e -> if (seen.add(e.food)) out += d.food(e.food) }
+            val log = d.days[day] ?: continue
+            log[meal].orEmpty().asReversed().forEach { same.putIfAbsent(it.food, it.g) }
+            Meal.entries.filter { it != meal }.asReversed().forEach { m ->
+                log[m].orEmpty().asReversed().forEach { other.putIfAbsent(it.food, it.g) }
+            }
         }
-        return out.take(12)
+        return (same + other.filterKeys { it !in same }).map { (id, g) -> Recent(d.food(id), g) }
     }
 
-    fun openFood(food: Food) = ui { u ->
-        u.copy(fd = FoodDraft(food, food.def.toString(), u.searchMeal, edit = false), stack = u.stack + Screen.Food)
+    fun openFood(food: Food, g: Int = lastAmount(food)) = ui { u ->
+        u.copy(fd = FoodDraft(food, g.toString(), u.searchMeal, edit = false), stack = u.stack + Screen.Food)
+    }
+
+    private fun lastAmount(food: Food): Int {
+        val u = _ui.value
+        return recent(_data.value, u.today, u.searchMeal).firstOrNull { it.food.id == food.id }?.g ?: food.def
     }
 
     fun openEdit(meal: Meal, e: Entry) = ui {
         it.copy(fd = FoodDraft(_data.value.food(e.food), e.g.toString(), meal, true, e.g, meal, e.id), stack = listOf(Screen.Food))
     }
 
-    fun setFdG(v: String) = ui { u -> u.fd?.let { u.copy(fd = it.copy(g = v.filter(Char::isDigit).take(5))) } ?: u }
+    fun setFdG(v: String) = ui { u -> u.fd?.let { u.copy(fd = it.copy(g = v.filter(Char::isDigit).take(4))) } ?: u }
 
     fun stepFd(d: Int) = ui { u ->
         u.fd?.let {
             val g = ((it.g.toIntOrNull() ?: 0) + d).toDouble()
             u.copy(fd = it.copy(g = maxOf(0, (Math.round(g / 5) * 5).toInt()).toString()))
+        } ?: u
+    }
+
+    /** Steps through half a serving, then whole servings. */
+    fun stepServing(grams: Int, up: Boolean) = ui { u ->
+        u.fd?.let {
+            val n = (it.g.toIntOrNull() ?: 0) / grams.toDouble()
+            val next = when {
+                up && n < 0.48 -> 0.5
+                up && n < 0.98 -> 1.0
+                up -> floor(n + 0.02) + 1
+                n > 1.02 -> maxOf(1.0, ceil(n - 0.02) - 1)
+                else -> 0.5
+            }
+            u.copy(fd = it.copy(g = Math.round(next * grams).coerceIn(1, 9999).toString()))
         } ?: u
     }
 
@@ -252,11 +275,21 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun restoreDays(prev: Data) = update { it.copy(days = prev.days) }
 
-    fun quickAdd(food: Food) {
+    fun quickAdd(food: Food, g: Int) {
         val u = _ui.value
         val prev = _data.value
-        update { addEntry(remember(it, food), u.day, u.searchMeal, food.id, food.def) }
-        snack("Added to ${u.searchMeal.label}: ${food.name}, ${food.def} g") { restoreDays(prev) }
+        update { addEntry(remember(it, food), u.day, u.searchMeal, food.id, g) }
+        snack("Added to ${u.searchMeal.label}: ${food.name}, $g g") { restoreDays(prev) }
+    }
+
+    /** Adds the entries of [meal] on the day [from] to the same meal on the open day. */
+    fun repeatMeal(meal: Meal, from: Long) {
+        val day = _ui.value.day
+        val prev = _data.value
+        val list = prev.days[from]?.get(meal).orEmpty()
+        if (list.isEmpty()) return
+        update { d -> list.fold(d) { acc, e -> addEntry(acc, day, meal, e.food, e.g) } }
+        snack("Added to ${meal.label}: ${list.size} ${if (list.size == 1) "food" else "foods"}") { restoreDays(prev) }
     }
 
     fun saveFd() {
@@ -311,6 +344,13 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
         update { it.copy(water = it.water + (day to ml.coerceIn(0, 8000))) }
     }
 
+    fun addWater() {
+        val day = _ui.value.day
+        val prev = _data.value.water[day] ?: 0
+        setWater(prev + 250)
+        snack("Added 250 ml of water") { update { it.copy(water = it.water + (day to prev)) } }
+    }
+
     // Scan
 
     fun openScan() = ui { u ->
@@ -320,7 +360,7 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
             stack = if (fromSearch) u.stack + Screen.Scan else listOf(Screen.Scan),
             scan = ScanState.Scanning,
             torch = false,
-            searchMeal = if (fromSearch) u.searchMeal else mealForNow(),
+            searchMeal = if (fromSearch) u.searchMeal else mealAt(LocalTime.now()),
         )
     }
 
@@ -383,7 +423,9 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
         ui { it.copy(stack = listOf(Screen.Weight), wDraft = d.weightOn(t) ?: d.weights.lastOrNull()?.kg ?: 75.0) }
     }
 
-    fun stepWeight(delta: Double) = ui { it.copy(wDraft = (Math.round((it.wDraft + delta) * 10) / 10.0).coerceIn(20.0, 400.0)) }
+    fun stepWeight(delta: Double) = setWeightDraft(_ui.value.wDraft + delta)
+
+    fun setWeightDraft(kg: Double) = ui { it.copy(wDraft = (Math.round(kg * 10) / 10.0).coerceIn(20.0, 400.0)) }
 
     fun saveWeight() {
         val kg = Math.round(_ui.value.wDraft * 10) / 10.0
@@ -407,16 +449,14 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
 
     // Goals, profile, settings
 
-    fun stepGoal(key: String, d: Int, min: Int, max: Int) = update { s ->
-        val g = s.goals
-        s.copy(
-            goals = when (key) {
-                "p" -> g.copy(p = (g.p + d).coerceIn(min, max))
-                "c" -> g.copy(c = (g.c + d).coerceIn(min, max))
-                "fat" -> g.copy(fat = (g.fat + d).coerceIn(min, max))
-                else -> g.copy(water = (g.water + d).coerceIn(min, max))
-            },
-        )
+    /** Changes the targets and keeps each one in its range. Protein, carbs, and fat are in g, water is in ml. */
+    fun setGoals(f: (Goals) -> Goals) = update { s ->
+        val g = f(s.goals)
+        s.copy(goals = Goals(g.p.coerceIn(40, 400), g.c.coerceIn(0, 700), g.fat.coerceIn(20, 250), g.water.coerceIn(1000, 6000)))
+    }
+
+    fun setGoalWeight(kg: Double) = update { d ->
+        d.copy(profile = d.profile.copy(goalKg = (Math.round(kg * 10) / 10.0).coerceIn(30.0, 300.0)))
     }
 
     /** The first step sets the goal to the latest weight. Later steps change it by [delta] kg. */
@@ -487,8 +527,13 @@ class MacraViewModel(app: Application) : AndroidViewModel(app) {
     fun snack(msg: String, undo: (() -> Unit)? = null) {
         snackJob?.cancel()
         ui { it.copy(snack = Snack(msg, undo)) }
+        var ms = if (undo != null) 7000 else 4000
+        if (Build.VERSION.SDK_INT >= 29) {
+            val flags = AccessibilityManager.FLAG_CONTENT_TEXT or if (undo != null) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0
+            ms = ctx.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(ms, flags)
+        }
         snackJob = viewModelScope.launch {
-            delay(4000)
+            delay(ms.toLong())
             ui { it.copy(snack = null) }
         }
     }

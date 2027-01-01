@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,9 +73,9 @@ private fun WeightCard(d: Data, u: Ui, vm: MacraViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("Weight")
-                BigNum(cur?.let(::kg1) ?: "—", "kg", 56f, 15f)
+                BigNum(cur?.let(::kg1) ?: "—", "kg", 56f, 15f, ls = -0.035f)
             }
-            Seg(listOf(30 to "1M", 90 to "3M", 180 to "6M"), n, vm::setRange, h = 30, padH = 11)
+            Seg(listOf(30 to "1M", 90 to "3M", 180 to "6M"), n, vm::setRange, padH = 11)
         }
         val change = when {
             ws.size >= 2 -> "${signed1(ws.last().kg - ws.first().kg)} kg over $rangeName · 7-day average ${kg1(ma.last())} kg"
@@ -142,7 +142,7 @@ private fun WeightChart(ws: List<WeightEntry>, ma: List<Double>, start: Long, n:
         drawPath(raw, T.muted.copy(alpha = 0.55f), style = Stroke(1.25.dp.toPx(), join = StrokeJoin.Round))
         val trend = Path()
         ws.forEachIndexed { i, e -> if (i == 0) trend.moveTo(x(e.day), y(ma[i])) else trend.lineTo(x(e.day), y(ma[i])) }
-        drawPath(trend, T.acc, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(trend, T.ring, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         ticks.forEach { v ->
             val layout = tm.measure(kg1(v), labelStyle)
             drawText(layout, topLeft = Offset(0f, y(v) - layout.size.height * 1.15f))
@@ -150,7 +150,7 @@ private fun WeightChart(ws: List<WeightEntry>, ma: List<Double>, start: Long, n:
         val last = ws.last()
         val c = Offset(x(last.day), y(last.kg))
         drawCircle(T.surface, 9.dp.toPx(), c)
-        drawCircle(T.acc, 6.dp.toPx(), c)
+        drawCircle(T.ring, 6.dp.toPx(), c)
     }
 }
 
@@ -167,7 +167,7 @@ private fun EnergyCard(d: Data, u: Ui, vm: MacraViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("Energy · last 7 days")
-                BigNum(avg, "kcal/day avg", 40f, 13f, ls = -0.045f)
+                BigNum(avg, "kcal/day avg", 40f, 13f, ls = -0.035f)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Txt("${fmt(sel.second.kcal)} kcal", 16f, 750, tnum = true)
@@ -179,7 +179,7 @@ private fun EnergyCard(d: Data, u: Ui, vm: MacraViewModel) {
                 days7.forEachIndexed { i, (_, t) ->
                     val on = i == u.barSel
                     val h by animateFloatAsState((t.kcal / maxK).toFloat().coerceIn(0f, 1f), tween(300), label = "bar$i")
-                    val c by animateColorAsState(if (on) T.acc else T.bar, tween(150), label = "barc$i")
+                    val c by animateColorAsState(if (on) T.ring else T.bar, tween(150), label = "barc$i")
                     Box(
                         Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = null, indication = null) { vm.selectBar(i) },
                         contentAlignment = Alignment.BottomCenter,
@@ -206,9 +206,10 @@ private fun EnergyCard(d: Data, u: Ui, vm: MacraViewModel) {
         Row(Modifier.fillMaxWidth().offset(y = (-6).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             days7.forEachIndexed { i, (day, _) ->
                 val on = i == u.barSel
-                Txt(dowLetter(date(day)), 12f, if (on) 800 else 500, if (on) T.ink else T.muted, Modifier.weight(1f), align = TextAlign.Center)
+                Txt(dow(date(day)), 12f, if (on) 800 else 500, if (on) T.ink else T.muted, Modifier.weight(1f), align = TextAlign.Center)
             }
         }
+        Txt("Dashed line: target ${fmt(goalK)} kcal", 12f, color = T.muted, tnum = true)
     }
 }
 
