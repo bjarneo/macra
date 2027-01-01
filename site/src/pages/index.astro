@@ -2,19 +2,19 @@
 import "@fontsource-variable/host-grotesk";
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
-const version = "1.1.0";
+const version = "1.2.0";
 const repo = "https://github.com/bjarneo/macra";
 const apk = `${repo}/releases/download/v${version}/macra-${version}.apk`;
-const sha256 = "4db1d770951be167c28c5c19fed2d4127490661f8178354aed2d6d30709e71c9";
+const sha256 = "5238f866532d9117059ad5f21ffbf7d83f848bd46cdd5b39accb50c7e276cea3";
 const size = "26 MB";
 const goal = 2270;
 // The kcal left in the demo diary screenshot.
-const demoLeft = 1018;
+const demoLeft = 1936;
 
 const screens = {
-  diary: { src: `${base}screens/diary.webp`, alt: "The Macra diary: 1,018 kcal remaining, the grams of protein, carbs, and fat left, and the foods for breakfast." },
-  search: { src: `${base}screens/search.webp`, alt: "Search for skyr: one built-in food and products from Open Food Facts, each with the amount and the kcal." },
-  food: { src: `${base}screens/food.webp`, alt: "Add food: an amount of 150 g, a meal choice, and the nutrition facts for that amount." },
+  diary: { src: `${base}screens/diary.webp`, alt: "The Macra diary: 1,936 kcal left, the grams of protein, carbs, and fat left, the foods for breakfast, and a button that adds the same lunch as yesterday." },
+  search: { src: `${base}screens/search.webp`, alt: "Recent foods for lunch, each with the last amount, the kcal, and an add button." },
+  food: { src: `${base}screens/food.webp`, alt: "Add food: an amount of 150 g, a serving counter, a meal choice, and the nutrition facts for that amount." },
   progress: { src: `${base}screens/progress.webp`, alt: "Progress: the weight chart with a 7-day average line, the goal weight, and the kcal for the last 7 days." },
   settings: { src: `${base}screens/settings.webp`, alt: "Settings: daily targets for energy, protein, carbs, fat, water, and goal weight, and the reminder switches." },
 };
@@ -91,7 +91,8 @@ const screens = {
         <section class="part" id="log" aria-labelledby="log-h">
           <div class="copy">
             <h2 id="log-h">Log a meal in seconds.</h2>
-            <p>Search the 21 built-in foods and the Open Food Facts database. Scan the barcode of a packaged product. Set the amount, choose the meal, and add it.</p>
+            <p>Add the same meal as yesterday with one tap. Recent foods for that meal come first, with your last amount.</p>
+            <p>For a new food, search the 21 built-in foods and the Open Food Facts database, or scan the barcode.</p>
           </div>
           <figure class="phones pair">
             <div class="phone"><img src={screens.search.src} alt={screens.search.alt} width="720" height="1520" loading="lazy" decoding="async" /></div>
